@@ -129,9 +129,9 @@ export class SearchPoller {
     this.timer = undefined;
   }
 
-  // After a pause: read from now on (minus overlapSeconds), not from where the last poll stopped.
-  startFresh() {
-    this.cursor = this.now();
+  // After a pause: read from the resume (minus overlapSeconds), not from where the last poll stopped.
+  startFresh(fromMs = this.now()) {
+    this.cursor = Math.min(fromMs, this.now());
     this.backlog = {};
     this.#save();
   }

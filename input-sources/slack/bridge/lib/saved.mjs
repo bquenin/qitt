@@ -53,10 +53,19 @@ export const loadState = (file) => {
   return new Map(Object.entries(JSON.parse(raw).seen ?? {}));
 };
 
-export const saveState = (file, seen) => {
+// The pending fresh-start cutoff (ms) kept with the state, or undefined.
+export const loadFreshFrom = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")).freshFrom ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveState = (file, seen, freshFrom) => {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify({ seen: Object.fromEntries(seen) }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify({ seen: Object.fromEntries(seen), ...(freshFrom !== undefined && { freshFrom }) }, null, 2)}\n`, { mode: 0o600 });
   renameSync(tmp, file);
 };
 
@@ -92,9 +101,17 @@ export class SavedPoller {
   }
 
   // After a pause: the next whole listing records every item but sends only messages posted from
-  // now on, and reports no removals, so saves and unsaves made while paused are not replayed.
-  startFresh() {
-    this.freshFrom = this.now();
+  // the resume on, and reports no removals, so saves and unsaves made while paused are not
+  // replayed. The cutoff is kept in the state file until then, so a restart keeps it.
+  startFresh(fromMs = this.now()) {
+    this.freshFrom = Math.min(fromMs, this.now());
+    if (this.seen === undefined) this.#load();
+    if (this.seen) saveState(this.stateFile, this.seen, this.freshFrom);
+  }
+
+  #load() {
+    this.seen = loadState(this.stateFile);
+    this.freshFrom ??= loadFreshFrom(this.stateFile);
   }
 
   // My saved messages, as { channel, message } items, each once; whether the last page was
@@ -192,7 +209,7 @@ export class SavedPoller {
     // Every page read, and no item lost to page drift.
     const drifted = complete && total !== undefined && items.length < total;
     const whole = complete && !drifted;
-    if (this.seen === undefined) this.seen = loadState(this.stateFile);
+    if (this.seen === undefined) this.#load();
     const firstRun = this.seen === null;
     // Seeding needs every existing save, or the unread ones would be announced as new later.
     if (firstRun && !whole) {
@@ -237,8 +254,8 @@ export class SavedPoller {
     }
 
     this.seen = next;
-    saveState(this.stateFile, next);
     if (whole) this.freshFrom = undefined;
+    saveState(this.stateFile, next, this.freshFrom);
     if (sent || unsaved || firstRun || !whole) {
       const why = !complete ? `list longer than ${this.maxPages} pages` : drifted ? `pages drifted, ${items.length} of ${total} items` : "";
       this.log(`saved-for-later: ${items.length} saved, ${sent} new, ${unsaved} removed${firstRun ? " (first run)" : ""}${why ? ` (${why}; removals skipped)` : ""}`);

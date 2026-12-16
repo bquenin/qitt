@@ -259,6 +259,20 @@ describe("SavedPoller", () => {
     assert.deepEqual(await poller.poll(), { sent: 1, unsaved: 0 });
   });
 
+  it("keeps the fresh-start cutoff across a restart until a whole listing", async () => {
+    const slack = client();
+    slack.saved = [match(recent)];
+    const first = setup({ slack });
+    await first.poller.poll();
+    first.poller.startFresh();
+    assert.equal(JSON.parse(readFileSync(first.stateFile, "utf8")).freshFrom, now);
+    // Restarted before the next poll: the save made while paused is still not sent.
+    slack.saved = [match(recent2), match(recent)];
+    const second = setup({ slack, stateFile: first.stateFile });
+    assert.deepEqual(await second.poller.poll(), { sent: 0, unsaved: 0 });
+    assert.equal(JSON.parse(readFileSync(first.stateFile, "utf8")).freshFrom, undefined);
+  });
+
   it("keeps state across a restart and does not resend", async () => {
     const slack = client();
     slack.saved = [match(recent)];

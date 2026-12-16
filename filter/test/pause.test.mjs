@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { decide, notPaused, parsePauseConfig, PauseWatcher, readPauseState, T3Reader } from "../pause.mjs";
+import { clearStalePause, decide, notPaused, parsePauseConfig, PauseWatcher, readPauseState, T3Reader } from "../pause.mjs";
 
 const now = Date.parse("2026-12-18T02:00:00Z");
 const iso = (offsetMinutes) => new Date(now + offsetMinutes * 60_000).toISOString();
@@ -135,6 +135,32 @@ describe("PauseWatcher", () => {
     // A restarted filter picks the state up from the file.
     const restarted = new PauseWatcher({ cfg: { threadId: "mcp:qitt" }, reader, log: () => {}, file, now: () => now });
     assert.equal(restarted.state.resumedAt, iso(0));
+  });
+
+  it("keeps the old state when the write fails, and retries it on the next check", async () => {
+    const blocker = join(dir, `blocker-${++n}`);
+    const file = join(blocker, "pause.json");
+    const reader = { thread: async () => ({ thread: { snoozedAt, snoozedUntil }, messages: [] }) };
+    const watcher = new PauseWatcher({ cfg: { threadId: "mcp:qitt" }, reader, log: () => {}, file, now: () => now });
+    writeFileSync(blocker, "not a directory");
+    await assert.rejects(watcher.check());
+    assert.equal(watcher.paused, false);
+    rmSync(blocker);
+    mkdirSync(blocker);
+    await watcher.check();
+    assert.equal(watcher.paused, true);
+    assert.equal(readPauseState(file).paused, true);
+  });
+
+  it("publishes a resume when pause is turned off while paused", () => {
+    const file = join(dir, `pause-${++n}.json`);
+    const lines = [];
+    assert.equal(clearStalePause({ file, log: (l) => lines.push(l), now }), false);
+    writeFileSync(file, JSON.stringify(paused));
+    assert.equal(clearStalePause({ file, log: (l) => lines.push(l), now }), true);
+    assert.deepEqual(readPauseState(file), { ...notPaused, resumedAt: iso(0), reason: "pause turned off in filter.json" });
+    assert.equal(clearStalePause({ file, log: (l) => lines.push(l), now }), false);
+    assert.deepEqual(lines, ["pause: resumed: pause turned off in filter.json"]);
   });
 
   it("reads a missing state file as running", () => {

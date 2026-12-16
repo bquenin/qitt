@@ -23,7 +23,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadFilterConfig, readSecrets, signatureProblem } from "./lib.mjs";
-import { PauseWatcher, T3Reader } from "./pause.mjs";
+import { PauseWatcher, T3Reader, clearStalePause } from "./pause.mjs";
 
 const port = Number(process.env.QITT_FILTER_PORT ?? 3780);
 const t3Port = Number(process.env.QITT_T3_PORT ?? readFileSync(join(homedir(), ".t3/server-port"), "utf8").trim());
@@ -47,6 +47,7 @@ const pause = cfg.pause
   ? new PauseWatcher({ cfg: cfg.pause, reader: new T3Reader({ ...cfg.pause, port: t3Port }), log })
   : null;
 pause?.start();
+if (!pause) clearStalePause({ log });
 
 const seen = new Map(); // delivery id -> accepted at (ms)
 const inflight = new Map(); // delivery id being forwarded -> { promise of accepted, resolve }

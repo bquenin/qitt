@@ -96,8 +96,9 @@ come back on its own, or with no wake time to come back by hand. Needs `pause` i
   `~/.local/state/qitt/pause.json`. While paused, the filter answers deliveries with 202 without
   forwarding them (so the relay does not retry), the Slack bridge does not connect to Slack, and
   the sweep prompt skips its run. Nothing is queued: what arrives during a pause is dropped.
-- **What resumes.** The wake time passing, unsnoozing the thread, or writing in it. After a pause
-  the bridge starts fresh: search, the reconciler and saved-for-later skip what came in while
+- **What resumes.** The wake time passing, unsnoozing the thread, or writing in it. Removing
+  `pause` from `filter.json` and restarting the filter resumes too. After a pause the bridge starts
+  fresh from the resume time: search, the reconciler and saved-for-later skip what came in while
   paused, so qitt is not handed the whole pause in one batch.
 - **Worker reports.** A worker that finishes during a pause sends its report to qitt, and T3 wakes
   a snoozed thread for that. qitt stays paused anyway (the filter logs it) until you write in the

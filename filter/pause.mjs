@@ -100,6 +100,23 @@ const writePauseState = (file, state) => {
   renameSync(tmp, file);
 };
 
+// With pause turned off in filter.json, a paused state left in the file would keep the bridge and
+// the sweep paused with nothing to resume them: publish a resume instead. True when it did.
+export const clearStalePause = ({ file = pauseStatePath(), log = () => {}, now = Date.now() } = {}) => {
+  let state;
+  try {
+    state = readPauseState(file);
+  } catch (err) {
+    log(`pause: cannot read ${file}: ${err.message}`);
+    return false;
+  }
+  if (!state.paused) return false;
+  const next = { ...notPaused, resumedAt: new Date(now).toISOString(), reason: "pause turned off in filter.json" };
+  writePauseState(file, next);
+  log(`pause: resumed: ${next.reason}`);
+  return true;
+};
+
 // Reads one thread from the local T3 server with a short-lived read-only token.
 export class T3Reader {
   constructor({ t3Bin, t3BaseDir, port, ttlMinutes = 60, run = execFile, timeoutMs = 15_000 }) {
@@ -192,8 +209,9 @@ export class PauseWatcher {
     if (next !== this.state) {
       if (next.paused !== this.state.paused) this.log(`pause: ${next.paused ? "paused" : "resumed"}: ${next.reason}`);
       else if (next.reason !== this.state.reason) this.log(`pause: ${next.reason}`);
-      this.state = next;
+      // Written before it is kept: a failed write leaves the old state, and the next check retries.
       writePauseState(this.file, next);
+      this.state = next;
     }
     return this.state;
   }

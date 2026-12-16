@@ -149,9 +149,12 @@ const saved = new SavedPoller({
 const pause = new PauseGate({ file: pauseFilePath(homedir()), handledFile: handledFilePath(homedir(), dryRun), log });
 await pause.untilRunning();
 if (pause.freshStartDue()) {
-  search.startFresh();
-  reconciler.startFresh();
-  saved.startFresh();
+  // From the resume, not from now: a bridge that was down at the resume still catches up after it.
+  const resumed = Date.parse(pause.state.resumedAt);
+  const from = Number.isFinite(resumed) ? resumed : undefined;
+  search.startFresh(from);
+  reconciler.startFresh(from);
+  saved.startFresh(from);
   pause.markFresh();
   log("starting fresh after the pause: skipping what came in while qitt was paused");
 }

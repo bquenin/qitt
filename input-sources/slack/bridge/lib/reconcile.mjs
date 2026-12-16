@@ -122,10 +122,10 @@ export class Reconciler {
     this.timer = undefined;
   }
 
-  // After a pause: reconcile from now on, and search my messages from now on.
-  startFresh() {
-    this.cursor = this.now();
-    this.mineSearched = this.now();
+  // After a pause: reconcile, and search my messages, from the resume on.
+  startFresh(fromMs = this.now()) {
+    this.cursor = Math.min(fromMs, this.now());
+    this.mineSearched = this.cursor;
     this.#save();
   }
 
