@@ -38,6 +38,8 @@ Nothing here is committed.
 | `~/.local/state/qitt/bridge-delivered.json` | Message ids in batches already flushed (last 3 days), so neither a restart nor a catch-up re-sends them. `--dry-run` uses `bridge-delivered.dry-run.json`. |
 | `~/.local/state/qitt/bridge-conversations.json` | Conversations qitt has heard about (last 14 days), so the owner's replies there reach it (see The owner's replies). `--dry-run` uses `bridge-conversations.dry-run.json`. |
 | `~/.local/state/qitt/bridge-reconcile.json` | Reconciler window (where the next run reads from) and the conversations the owner posted in over the last 7 days (see Reconciler). `--dry-run` uses `bridge-reconcile.dry-run.json`. |
+| `~/.local/state/qitt/pause.json` | Written by the hook filter while it watches the qitt thread: paused while the thread is snoozed. The bridge only reads it: paused, it does not connect to Slack ([docs/setup.md](../../../docs/setup.md#pausing-qitt)). |
+| `~/.local/state/qitt/bridge-pause.json` | The last resume the bridge started fresh after, so a restart does not do it twice. `--dry-run` uses `bridge-pause.dry-run.json`. |
 | `~/.local/state/qitt/muted.json` | Muted conversations, edited by `bin/qitt-mute`. The bridge only reads it. |
 | `~/.local/state/qitt/logs/slack-bridge.log` | One line per batch and per error. Tokens and URLs are redacted. |
 

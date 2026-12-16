@@ -74,6 +74,7 @@ export class SavedPoller {
     this.running = false;
     this.own = new WeakSet(); // events this poller created, as opposed to live ones it marked saved
     this.seen = undefined; // loaded at the first poll
+    this.freshFrom = undefined; // ms: set by startFresh until the next whole listing
     this.timer = undefined;
   }
 
@@ -88,6 +89,12 @@ export class SavedPoller {
   stop() {
     clearInterval(this.timer);
     this.timer = undefined;
+  }
+
+  // After a pause: the next whole listing records every item but sends only messages posted from
+  // now on, and reports no removals, so saves and unsaves made while paused are not replayed.
+  startFresh() {
+    this.freshFrom = this.now();
   }
 
   // My saved messages, as { channel, message } items, each once; whether the last page was
@@ -202,7 +209,7 @@ export class SavedPoller {
       const key = savedKey(item.channel, item.message.ts);
       const known = previous.get(key);
       let permalink = known?.permalink ?? item.message.permalink ?? null;
-      const isNew = !known && (!firstRun || Number(item.message.ts) * 1000 >= cutoff);
+      const isNew = !known && (!firstRun || Number(item.message.ts) * 1000 >= cutoff) && (this.freshFrom === undefined || Number(item.message.ts) * 1000 >= this.freshFrom);
       if (isNew) {
         const event = await this.#event(item);
         permalink = event.permalink;
@@ -215,7 +222,7 @@ export class SavedPoller {
 
     // Removals are only certain when the whole list was read, and only after removalPolls misses
     // in a row; a missing item keeps its state with the count until then.
-    if (whole && !firstRun) {
+    if (whole && !firstRun && this.freshFrom === undefined) {
       for (const [key, entry] of previous) {
         if (next.has(key)) continue;
         const missed = (entry.missed ?? 0) + 1;
@@ -231,6 +238,7 @@ export class SavedPoller {
 
     this.seen = next;
     saveState(this.stateFile, next);
+    if (whole) this.freshFrom = undefined;
     if (sent || unsaved || firstRun || !whole) {
       const why = !complete ? `list longer than ${this.maxPages} pages` : drifted ? `pages drifted, ${items.length} of ${total} items` : "";
       this.log(`saved-for-later: ${items.length} saved, ${sent} new, ${unsaved} removed${firstRun ? " (first run)" : ""}${why ? ` (${why}; removals skipped)` : ""}`);

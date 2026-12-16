@@ -129,6 +129,13 @@ export class SearchPoller {
     this.timer = undefined;
   }
 
+  // After a pause: read from now on (minus overlapSeconds), not from where the last poll stopped.
+  startFresh() {
+    this.cursor = this.now();
+    this.backlog = {};
+    this.#save();
+  }
+
   // Polls now (the socket saw a gap); a call during a poll runs one more right after it. Skipped
   // when a poll started in the last 30 seconds: app_rate_limited repeats every minute.
   async catchUp(why) {

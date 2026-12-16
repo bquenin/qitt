@@ -95,6 +95,13 @@ describe("Reconciler", () => {
     return file;
   };
 
+  it("starts fresh after a pause: the window and my-messages search start at now", () => {
+    const stateFile = state(now - 5 * 86400_000, { mineSearched: now - 5 * 86400_000, mine: { "slack:D1": now - 86400_000 } });
+    const { reconciler } = setup({ stateFile });
+    reconciler.startFresh();
+    assert.deepEqual(JSON.parse(readFileSync(stateFile, "utf8")), { cursor: now, mineSearched: now, mine: { "slack:D1": now - 86400_000 } });
+  });
+
   it("parses conversation keys", () => {
     assert.deepEqual(parseKey("slack:C1:1.2"), { key: "slack:C1:1.2", channel: "C1", threadTs: "1.2" });
     assert.deepEqual(parseKey("slack:D1"), { key: "slack:D1", channel: "D1" });

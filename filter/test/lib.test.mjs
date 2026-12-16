@@ -19,6 +19,7 @@ describe("filter config", () => {
       timestampHeader: "x-timestamp",
       deliveryIdHeader: "x-delivery-id",
       maxSkewMs: 300_000,
+      pause: null,
     });
   });
 
