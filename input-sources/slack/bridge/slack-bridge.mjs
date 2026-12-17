@@ -16,6 +16,9 @@
 // A reconciler reads the conversations I am in straight from Slack and backfills what live events
 // and search missed (lib/reconcile.mjs); problems that can lose messages reach qitt as bridge
 // health events (lib/health.mjs).
+// While qitt is paused (its thread is snoozed; the hook filter writes the pause file), the bridge
+// does not connect to Slack, and after the pause it starts fresh rather than catching up
+// (lib/pause.mjs).
 //
 // Config: ~/.config/qitt/bridge.json (see config/example/bridge.json). Tokens:
 // ~/.config/qitt/secrets/slack-app-token (xapp-, Socket Mode) and slack-user-token (xoxp-).
@@ -34,6 +37,7 @@ import { Directory } from "./lib/normalize.mjs";
 import { guardSocket } from "./lib/guard.mjs";
 import { Health } from "./lib/health.mjs";
 import { Muted } from "./lib/muted.mjs";
+import { PauseGate, handledFilePath, pauseFilePath } from "./lib/pause.mjs";
 import { createPipeline } from "./lib/pipeline.mjs";
 import { Reconciler, reconcileStatePath } from "./lib/reconcile.mjs";
 import { SavedPoller, stateFilePath } from "./lib/saved.mjs";
@@ -140,6 +144,23 @@ const saved = new SavedPoller({
   batcher,
   stateFile: stateFilePath(homedir(), dryRun),
   log,
+});
+
+const pause = new PauseGate({ file: pauseFilePath(homedir()), handledFile: handledFilePath(homedir(), dryRun), log });
+await pause.untilRunning();
+if (pause.freshStartDue()) {
+  // From the resume, not from now: a bridge that was down at the resume still catches up after it.
+  const resumed = Date.parse(pause.state.resumedAt);
+  const from = Number.isFinite(resumed) ? resumed : undefined;
+  search.startFresh(from);
+  reconciler.startFresh(from);
+  saved.startFresh(from);
+  pause.markFresh();
+  log("starting fresh after the pause: skipping what came in while qitt was paused");
+}
+pause.watch((state) => {
+  log(`qitt paused (${state.reason}); disconnecting until it resumes`);
+  process.exit(0);
 });
 
 const traffic = cfg.trafficReportMinutes ? new Traffic({ me: cfg.me, log, reportMinutes: cfg.trafficReportMinutes }) : null;

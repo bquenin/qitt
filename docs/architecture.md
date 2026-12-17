@@ -23,7 +23,8 @@ Everything else follows from these.
    scheduled tasks bound to the thread. There is no database, queue or daemon of qitt's own: the
    state is the threads, which is also where the owner reads it. Code outside T3 exists only where
    something must hold a connection (a bridge) or stand between outside callers and T3 (the hook
-   filter).
+   filter). Pausing follows the same rule: the owner snoozes the qitt thread, and the filter reads
+   that from T3.
 
 ## Parts
 
@@ -31,9 +32,9 @@ Everything else follows from these.
 | --- | --- | --- |
 | Input sources | `input-sources/<name>/` here, or `~/.config/qitt/input-sources/<name>/` | One module per place requests come from. A module brings its charter sections, its webhook task's prompt, the send tools to deny, and a bridge if it needs one. Slack and JIRA ship here. See [input-sources.md](input-sources.md). |
 | Slack bridge | `input-sources/slack/bridge/`, kept running by `bin/qitt-bridge` | Holds a Socket Mode connection for DMs and polls Slack search for mentions, the owner's threads and watched channels. It filters, dedupes and batches what qitt should see, and POSTs each batch to the Slack webhook task on localhost. It reads Slack and never writes to it. |
-| Hook filter | `filter/`, kept running by `bin/qitt-filter` | The only port outside callers reach. It forwards `POST`, `PUT` and `PATCH` on `/api/hooks/*` to T3 and answers 404 to everything else, checks each delivery's HMAC signature when a secret is configured, and drops duplicate deliveries. |
+| Hook filter | `filter/`, kept running by `bin/qitt-filter` | The only port outside callers reach. It forwards `POST`, `PUT` and `PATCH` on `/api/hooks/*` to T3 and answers 404 to everything else, checks each delivery's HMAC signature when a secret is configured, and drops duplicate deliveries. With `pause` configured, it watches the qitt thread and pauses qitt while the thread is snoozed. |
 | Webhook tasks | T3 scheduled tasks, created by the qitt thread | One per source. Each delivery becomes a turn in the qitt thread, with the module's `intake.md` as its prompt. |
-| Sweep task | A T3 fixed-time task, created by the qitt thread | Weekday mornings: asks qitt to run each ticket playbook's sweep, for the tickets the JIRA intake never sees. |
+| Sweep task | A T3 fixed-time task, created by the qitt thread | Weekday mornings: asks qitt to run each ticket playbook's sweep, for the tickets the JIRA intake never sees. Skipped while qitt is paused. |
 | qitt | The pinned thread, in the `qitt` T3 project (`agents/qitt/`) | Triage, routing, launching workers, and the board of all work in flight. |
 | Workers | Threads in the `qitt workers` T3 project (`agents/worker/`) | One per request. A worker reads the source in full, gathers evidence, writes a brief with a proposed reply, and reports one line back to qitt. |
 | Local context | `~/.config/qitt/context.md` | Everything about the owner and the workplace: who the owner is, whose requests come first, which channels someone else answers, what is out of scope, the ticket playbooks. The charters import a copy of it. |
@@ -122,6 +123,10 @@ not.
 
 ## When things fail
 
+- **The owner is away.** Snooze the qitt thread until the return date. While it is snoozed the
+  filter drops webhook deliveries, the bridge stays off Slack and the sweep skips, so qitt costs
+  nothing; when it wakes, qitt starts from new traffic instead of replaying the pause
+  ([setup.md](setup.md#pausing-qitt)).
 - **The machine is down.** qitt runs on one always-on machine. Events that arrive while it is
   down are lost, by design. Slack is the exception: when the bridge comes back, search catches up
   on up to 24 hours of messages.

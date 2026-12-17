@@ -3,6 +3,7 @@
 #   qitt-filter          start if not running; say what happened
 #   qitt-filter ensure   same, silent, always exits 0 (for ~/.profile)
 #   qitt-filter stop     stop it
+#   qitt-filter status   whether it is listening, and whether qitt is paused
 set -u
 
 repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -28,6 +29,22 @@ if [[ ${1:-} == stop ]]; then
   pkill -u "$(id -u)" -f "$repo/filter/hook-filter.mjs" && stopped=1
   rm -f "$pidfile"
   [[ $stopped -eq 1 ]] && say "stopped" || say "not running"
+  exit 0
+fi
+
+if [[ ${1:-} == status ]]; then
+  running && echo "listening on :$port" || echo "not listening on :$port"
+  node -e '
+    const fs = require("node:fs");
+    const file = process.argv[1];
+    let s;
+    try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) {
+      console.log(e.code === "ENOENT" ? "qitt: running (never paused, or pause is off)" : `qitt: cannot read ${file}: ${e.message}`);
+      process.exit(0);
+    }
+    const pt = (iso) => iso ? new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "?";
+    console.log(s.paused ? `qitt: paused since ${pt(s.since)} (${s.reason})` : `qitt: running${s.resumedAt ? `, resumed ${pt(s.resumedAt)} (${s.reason})` : ""}`);
+  ' "$HOME/.local/state/qitt/pause.json"
   exit 0
 fi
 

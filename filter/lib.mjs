@@ -3,6 +3,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { parsePauseConfig } from "./pause.mjs";
 
 const expandHome = (path) => path.replace(/^~(?=\/|$)/, homedir());
 
@@ -30,6 +31,7 @@ export const parseFilterConfig = (raw = {}) => {
     timestampHeader: header(raw, "timestampHeader", "X-Timestamp"),
     deliveryIdHeader: header(raw, "deliveryIdHeader", "X-Delivery-Id"),
     maxSkewMs: skew * 1000,
+    pause: parsePauseConfig(raw.pause),
   };
 };
 

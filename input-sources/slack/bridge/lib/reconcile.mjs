@@ -122,6 +122,13 @@ export class Reconciler {
     this.timer = undefined;
   }
 
+  // After a pause: reconcile, and search my messages, from the resume on.
+  startFresh(fromMs = this.now()) {
+    this.cursor = Math.min(fromMs, this.now());
+    this.mineSearched = this.cursor;
+    this.#save();
+  }
+
   // One run. Resolves to { conversations, read, backfilled, failed }, or a reason it did nothing.
   async run() {
     if (this.disabled) return "disabled";

@@ -86,6 +86,36 @@ the filter). It also polls the owner's saved-for-later items (needs `search:read
 and sends new saves and removals as events in the same batches. Details in
 [input-sources/slack/bridge/README.md](../input-sources/slack/bridge/README.md).
 
+## Pausing qitt
+
+Snooze the qitt thread in T3 Code to pause qitt, for a vacation or a quiet week: until a date to
+come back on its own, or with no wake time to come back by hand. Needs `pause` in `filter.json`
+(below).
+
+- **What pauses.** The hook filter reads the thread from T3 every `pollSeconds` and writes
+  `~/.local/state/qitt/pause.json`. While paused, the filter answers deliveries with 202 without
+  forwarding them (so the relay does not retry), the Slack bridge does not connect to Slack, and
+  the sweep prompt skips its run. Nothing is queued: what arrives during a pause is dropped.
+- **What resumes.** The wake time passing, unsnoozing the thread, or writing in it. Removing
+  `pause` from `filter.json` and restarting the filter resumes too. After a pause the bridge starts
+  fresh from the resume time: search, the reconciler and saved-for-later skip what came in while
+  paused, so qitt is not handed the whole pause in one batch.
+- **Worker reports.** A worker that finishes during a pause sends its report to qitt, and T3 wakes
+  a snoozed thread for that. qitt stays paused anyway (the filter logs it) until you write in the
+  thread or snooze and unsnooze it again.
+- **Why snooze and not settle.** T3 un-settles a thread on every message, the intake deliveries
+  included, and settling unpins it. A snoozed thread keeps its pin and is not woken by scheduled
+  tasks.
+- **T3 access.** The filter runs `t3 auth session issue --scope orchestration:read` for an
+  hour-long token, renews it before it expires, and reads
+  `/api/orchestration/threads/<id>/bounded`, T3's internal HTTP API. If that read fails (after a
+  T3 update, for example), the pause state stays as it was and the filter logs the error once.
+- **Status.** `bin/qitt-filter status` prints the pause state; transitions are in
+  `~/.local/state/qitt/logs/hook-filter.log`.
+- **Deliveries in flight.** A delivery that arrives before the filter notices the snooze (up to
+  `pollSeconds`) still runs a turn. The sweep reads `pause.json` itself, so updating the sweep
+  task's prompt from `input-sources/jira/sweep.md` is part of turning this on.
+
 ## Configuration
 
 Start from `config/example/`. Nothing here is committed.
@@ -107,6 +137,9 @@ Start from `config/example/`. Nothing here is committed.
 - `signatureHeader` (default `X-Signature`), `timestampHeader` (default `X-Timestamp`),
   `deliveryIdHeader` (default `X-Delivery-Id`): the header names your relay sends.
 - `maxSkewSeconds` (default `300`): how old a delivery's timestamp may be.
+- `pause` (default off): `{"threadId": "<qitt thread id>"}` turns on [pausing](#pausing-qitt).
+  Optional keys: `pollSeconds` (default `120`, at least `30`), `t3Bin` (default
+  `~/.t3/runtime/source/active/t3`, the T3 CLI) and `t3BaseDir` (default `~/.t3`).
 
 The timezone appears twice: `timezone` in `bridge.json` sets the times on Slack events, and the
 `Timezone` line in `context.md` tells the agents which zone and label to write. Keep them the

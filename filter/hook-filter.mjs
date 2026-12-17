@@ -14,11 +14,16 @@
 //
 // T3 only dedupes deliveries from its own relay, so retries are deduped here by the delivery id
 // header (or the body's top-level "id") for an hour.
+//
+// With filter.json `pause` set, the filter also watches the qitt thread (pause.mjs): while the
+// thread is snoozed, signed deliveries get 202 {"paused": true} and are not forwarded, so the relay
+// does not retry them and qitt never sees them.
 import { createServer, request } from "node:http";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadFilterConfig, readSecrets, signatureProblem } from "./lib.mjs";
+import { PauseWatcher, T3Reader, clearStalePause } from "./pause.mjs";
 
 const port = Number(process.env.QITT_FILTER_PORT ?? 3780);
 const t3Port = Number(process.env.QITT_T3_PORT ?? readFileSync(join(homedir(), ".t3/server-port"), "utf8").trim());
@@ -37,6 +42,12 @@ try {
   log(`fatal: config: ${err.message}`);
   process.exit(1);
 }
+
+const pause = cfg.pause
+  ? new PauseWatcher({ cfg: cfg.pause, reader: new T3Reader({ ...cfg.pause, port: t3Port }), log })
+  : null;
+pause?.start();
+if (!pause) clearStalePause({ log });
 
 const seen = new Map(); // delivery id -> accepted at (ms)
 const inflight = new Map(); // delivery id being forwarded -> { promise of accepted, resolve }
@@ -92,6 +103,11 @@ createServer((req, res) => {
     if (problem !== undefined) {
       log(`${req.method} hook=${hook} 401 ${problem}`);
       return reply(res, 401, "unauthorized\n");
+    }
+    if (pause?.paused) {
+      log(`${req.method} hook=${hook} 202 paused`);
+      res.writeHead(202, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ paused: true }));
     }
     const id = req.headers[cfg.deliveryIdHeader] || deliveryId(body);
     const now = Date.now();
@@ -159,6 +175,6 @@ createServer((req, res) => {
   log(
     `listening on 0.0.0.0:${port} -> 127.0.0.1:${t3Port}, signatures ${
       secrets.length ? `required (${cfg.signatureHeader}, ${cfg.timestampHeader}, ${cfg.deliveryIdHeader})` : "not configured"
-    }`,
+    }, pause ${cfg.pause ? `watching ${cfg.pause.threadId} every ${cfg.pause.pollMs / 1000}s` : "off"}`,
   ),
 );

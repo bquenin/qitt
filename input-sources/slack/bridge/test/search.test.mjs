@@ -83,6 +83,24 @@ describe("search intake", () => {
   const dir = mkdtempSync(join(tmpdir(), "qitt-search-test-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
 
+  it("starts fresh after a pause: the cursor moves to now and the backlog is dropped", () => {
+    const stateFile = join(dir, "fresh.json");
+    writeFileSync(stateFile, JSON.stringify({ cursor: now - 5 * 86400_000, backlog: { q: { after: "2025-10-10", page: 3 } } }));
+    const { poller } = setup({ stateFile });
+    poller.startFresh();
+    assert.deepEqual(JSON.parse(readFileSync(stateFile, "utf8")), { cursor: now, backlog: {} });
+  });
+
+  it("starts fresh from the resume time when given, never later than now", () => {
+    const stateFile = join(dir, "fresh-from.json");
+    writeFileSync(stateFile, JSON.stringify({ cursor: now - 5 * 86400_000, backlog: {} }));
+    const { poller } = setup({ stateFile });
+    poller.startFresh(now - 3 * 3600_000);
+    assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).cursor, now - 3 * 3600_000);
+    poller.startFresh(now + 60_000);
+    assert.equal(JSON.parse(readFileSync(stateFile, "utf8")).cursor, now);
+  });
+
   it("queries DMs, mentions, groups, my threads, and watched channels", () => {
     assert.deepEqual(searchQueries(cfg({ watchChannels: ["C000WATCH"] })), [
       "is:dm",

@@ -3,5 +3,9 @@
   "signatureHeader": "X-Signature",
   "timestampHeader": "X-Timestamp",
   "deliveryIdHeader": "X-Delivery-Id",
-  "maxSkewSeconds": 300
+  "maxSkewSeconds": 300,
+  "pause": {
+    "threadId": "mcp:<qitt thread id>",
+    "pollSeconds": 120
+  }
 }

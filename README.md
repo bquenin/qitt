@@ -35,7 +35,7 @@ them. Planned, not in this repo yet: an interval supervision pass and a JQL back
 | `input-sources/` | One folder per input source, a place requests come from: its charter sections, its webhook task's prompt, the send tools to deny, and a bridge if it needs one. `slack/` and `jira/` ship here; `_template/` is a skeleton for your own. |
 | `bin/` | `install-agents` assembles each agent's T3 project root from its charter, the enabled sources and your local `context.md` (re-run it after editing any of them); `qitt-filter` and `qitt-bridge` keep the filter and the Slack bridge running; `qitt-mute` mutes Slack conversations for the bridge. |
 | `docs/` | `architecture.md`: the parts and how a request travels. `input-sources.md`: what a source is made of and how to add one. `setup.md`: how the thread, intake tasks, and endpoint are wired, and every config key. |
-| `filter/` | Path filter that exposes only the T3 webhook routes, with optional HMAC signature checks (`bin/qitt-filter` runs it). Shared by every source that calls a webhook. |
+| `filter/` | Path filter that exposes only the T3 webhook routes, with optional HMAC signature checks (`bin/qitt-filter` runs it). Shared by every source that calls a webhook. It also pauses qitt while its thread is snoozed ([docs/setup.md](docs/setup.md#pausing-qitt)). |
 | `config/example/` | Placeholder versions of the local config files. |
 
 ## Dependencies
